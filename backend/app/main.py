@@ -13,12 +13,6 @@ from jwt import PyJWKClient
 from pydantic import BaseModel
 
 ROLE_CLAIM = "https://muleradar.app/roles"
-ROLE_PERMISSIONS = {
-    "admin": {"users:manage", "datasets:upload", "investigations:read"},
-    "analyst": {"datasets:upload", "investigations:read"},
-    "sensitive_data_viewer": {"investigations:read", "transactions:amounts:read"},
-}
-
 load_dotenv()
 
 
@@ -70,12 +64,41 @@ async def current_user(credentials: Annotated[HTTPAuthorizationCredentials | Non
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"}) from exc
 
     raw_roles = claims.get(ROLE_CLAIM, [])
+
     if isinstance(raw_roles, str):
         raw_roles = [raw_roles]
-    roles = [role for role in raw_roles if role in ROLE_PERMISSIONS] if isinstance(raw_roles, list) else []
-    permissions = sorted({permission for role in roles for permission in ROLE_PERMISSIONS[role]})
-    return CurrentUser(subject=claims["sub"], organization_id=claims["org_id"], roles=roles, permissions=permissions)
 
+    allowed_roles = {
+        "admin",
+        "analyst",
+        "sensitive_data_viewer",
+    }
+
+    roles = (
+        [role for role in raw_roles if role in allowed_roles]
+        if isinstance(raw_roles, list)
+        and all(isinstance(role, str) for role in raw_roles)
+        else []
+    )
+
+    raw_permissions = claims.get("permissions", [])
+
+    if not isinstance(raw_permissions, list) or not all(
+        isinstance(permission, str) for permission in raw_permissions
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid permissions claim",
+        )
+
+    permissions = raw_permissions
+
+    return CurrentUser(
+        subject=claims["sub"],
+        organization_id=claims["org_id"],
+        roles=roles,
+        permissions=permissions,
+    )
 
 def require_permission(permission: str):
     async def check(user: Annotated[CurrentUser, Depends(current_user)]) -> CurrentUser:

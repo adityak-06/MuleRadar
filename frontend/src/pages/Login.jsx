@@ -16,12 +16,16 @@ function AuthenticatedView({ user, logout, getAccessTokenSilently }) {
   const [role, setRole] = useState('Role assigned by your organization');
   const [sensitiveViewer, setSensitiveViewer] = useState(false);
   const [roleError, setRoleError] = useState('');
+  
   async function loadRole() {
     const audience = import.meta.env.VITE_AUTH0_AUDIENCE;
     const api = import.meta.env.VITE_API_BASE_URL;
     if (!audience || !api) { setRoleError('Set the API audience and backend URL to load a verified role.'); return; }
     try {
-      const token = await getAccessTokenSilently({ authorizationParams: { audience } });
+      const token = await getAccessTokenSilently({
+      authorizationParams: {
+                              audience,
+                              scope: 'openid profile email',},});
       const response = await fetch(`${api.replace(/\/$/, '')}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) throw new Error(response.status === 403 ? 'Your organization role does not allow this action.' : 'Could not verify your role with the backend.');
       const identity = await response.json();
@@ -35,7 +39,7 @@ function AuthenticatedView({ user, logout, getAccessTokenSilently }) {
     <header className="topbar"><a className="brand" href="#home"><span className="brand-mark"><Activity size={21} /></span><span>Mule<span className="brand-light">Radar</span></span></a><button className="logout-button" onClick={() => logout({ logoutParams: { returnTo: window.location.origin } })}><LogOut size={15} /> Sign out</button></header>
     <section className="welcome-card"><span className="card-icon"><ShieldCheck size={19} /></span><p className="eyebrow">SECURE WORKSPACE</p><h1>You're signed in.</h1><p className="welcome-copy">Welcome, {user?.name || user?.email || 'MuleRadar user'}.</p>
       <div className="account-details"><span><UserRound size={15} /> {user?.email}</span><span><LockKeyhole size={15} /> {role}</span></div>
-      <button className="submit-button role-button" onClick={showRole}>Load organization role <ArrowRight size={16} /></button>
+      <button className="submit-button role-button" onClick={loadRole}>Load organization role <ArrowRight size={16} /></button>
       {roleError && <div className="notice error-notice" role="alert">{roleError}</div>}
       {sensitiveViewer && <div className="notice sensitive-notice"><strong>Sensitive Data Viewer role detected.</strong><br />The live application must still ask FastAPI to authorize protected data.</div>}
       <p className="auth-note">Role display is for the interface only. Backend authorization is required to protect data.</p>
@@ -51,13 +55,32 @@ export default function Login({ authConfigured }) {
   if (isLoading) return <main className="page-shell loading-state"><div className="loader" /><p>Checking your secure session…</p></main>;
   if (isAuthenticated) return <AuthenticatedView user={user} logout={logout} getAccessTokenSilently={getAccessTokenSilently} />;
 
-  async function handleSubmit(event) {
-    event.preventDefault(); setNotice('');
-    await loginWithRedirect({ authorizationParams: {
-      ...(email ? { login_hint: email } : {}),
-      ...(organization ? { organization } : {}),
-    }, appState: { returnTo: '/' } });
+async function handleSubmit(event) {
+  event.preventDefault();
+  setNotice('');
+
+  const organizationId = import.meta.env.VITE_AUTH0_ORGANIZATION_ID;
+  const audience = import.meta.env.VITE_AUTH0_AUDIENCE;
+
+  if (!organizationId || !audience) {
+    setNotice('Organisation ID or API audience is not configured.');
+    return;
   }
+
+  try {
+    await loginWithRedirect({
+      authorizationParams: {
+        organization: organizationId,
+        audience: audience,
+        scope: 'openid profile email',
+        login_hint: email,
+      },
+      appState: { returnTo: '/' },
+    });
+  } catch (err) {
+    setNotice(err.message || 'Unable to initiate secure sign-in.');
+  }
+}
 
   return <main className="page-shell">
     <div className="ambient ambient-one" /><div className="ambient ambient-two" />

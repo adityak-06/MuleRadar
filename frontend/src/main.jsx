@@ -7,12 +7,15 @@ import './styles.css';
 const domain = import.meta.env.VITE_AUTH0_DOMAIN;
 const clientId = import.meta.env.VITE_AUTH0_CLIENT_ID;
 const audience = import.meta.env.VITE_AUTH0_AUDIENCE;
-
+const organizationId = import.meta.env.VITE_AUTH0_ORGANIZATION_ID;
 function App() {
   if (!domain || !clientId) return <SetupPage />;
   return <Auth0Provider domain={domain} clientId={clientId}
-    authorizationParams={{ redirect_uri: window.location.origin, ...(audience ? { audience } : {}) }}
-    cacheLocation="memory"
+   authorizationParams={{
+  redirect_uri: window.location.origin,
+  ...(audience ? { audience } : {}),
+  ...(organizationId ? { organization: organizationId } : {}),
+}}
     onRedirectCallback={(appState) => window.history.replaceState({}, document.title, appState?.returnTo || '/')}
   ><Login authConfigured /></Auth0Provider>;
 }
